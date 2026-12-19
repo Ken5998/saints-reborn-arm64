@@ -1,10 +1,10 @@
 [package]
 name = "saintsreborn-launcher"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
-description = "Builds Saints Reborn on an ARM64 Linux handheld from the player's own disc, then plays it or adds it to Steam"
+description = "Builds Saints Reborn on an ARM64 or x86-64 Linux handheld from the player's own disc, then plays it or adds it to Steam"
 publish = false
 
 [[bin]]

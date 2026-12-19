@@ -333,7 +333,7 @@ impl eframe::App for LauncherApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("Saints Reborn").size(28.0).strong());
-                ui.label(RichText::new("for ARM64 handhelds").weak());
+                ui.label(RichText::new(tasks::PLATFORM_LABEL).weak());
             });
             ui.label(
                 RichText::new(

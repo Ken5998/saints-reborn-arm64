@@ -1,24 +1,30 @@
-//! Saints Reborn launcher for ARM64 Linux handhelds (ArmadaOS on the Retroid
-//! Pocket 6, or any aarch64 Linux): builds the game from the player's own
+//! Saints Reborn launcher for Linux handhelds: ARM64 (ArmadaOS on the Retroid
+//! Pocket 6, or any aarch64 Linux) and x86-64 (SteamOS on the ROG Ally or the
+//! Steam Deck, or any x86-64 Linux). Builds the game from the player's own
 //! Saints Row disc with this repository's scripts, keeps it up to date, plays
 //! it and adds it to Steam.
 
 mod app;
 mod tasks;
 
-const HELP: &str = "Saints Reborn launcher for ARM64
+fn help() -> String {
+    format!(
+        "Saints Reborn launcher
 
 Without options the launcher window opens. It builds Saints Reborn in
-~/.local/share/SaintsReborn-arm64 from your own Saints Row (Xbox 360) disc
+~/.local/share/{} from your own Saints Row (Xbox 360) disc
 image, with the scripts of https://github.com/Ken5998/saints-reborn-arm64.
 
   --help     this text
-  --version  the launcher's version";
+  --version  the launcher's version",
+        tasks::DATA_FOLDER
+    )
+}
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--help" | "-h") => {
-            println!("{HELP}");
+            println!("{}", help());
             return;
         }
         Some("--version" | "-V") => {

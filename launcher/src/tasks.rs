@@ -16,6 +16,17 @@ use std::sync::{Arc, Mutex};
 pub const REPOSITORY: &str = "https://github.com/Ken5998/saints-reborn-arm64";
 pub const PROJECT_PAGE: &str = "https://github.com/Ken5998/saints-reborn-arm64";
 
+/// The data folder's name and what the window says the build is for: the
+/// same as scripts/build.sh's defaults for this machine.
+#[cfg(target_arch = "x86_64")]
+pub const DATA_FOLDER: &str = "SaintsReborn";
+#[cfg(target_arch = "x86_64")]
+pub const PLATFORM_LABEL: &str = "for x86-64 handhelds and PCs";
+#[cfg(not(target_arch = "x86_64"))]
+pub const DATA_FOLDER: &str = "SaintsReborn-arm64";
+#[cfg(not(target_arch = "x86_64"))]
+pub const PLATFORM_LABEL: &str = "for ARM64 handhelds";
+
 /// Free space the first build needs: the build tools, the SDK, the game files
 /// from the disc, the recompiled code and its objects.
 pub const BUILD_SPACE: u64 = 40 << 30;
@@ -33,7 +44,7 @@ impl Paths {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home().join(".local/share"));
-        Self { data: share.join("SaintsReborn-arm64") }
+        Self { data: share.join(DATA_FOLDER) }
     }
     pub fn overlay(&self) -> PathBuf {
         self.data.join("overlay")

@@ -1,9 +1,9 @@
 name: Launcher release
 
-# Publishes the launcher for ARM64 Linux as release vVERSION (the version in
-# launcher/Cargo.toml). The launcher holds no game files and no build
-# scripts: on the device it fetches this repository's scripts and patches and
-# builds the game from the player's own disc.
+# Publishes the launcher for ARM64 and x86-64 Linux as release vVERSION (the
+# version in launcher/Cargo.toml). The launcher holds no game files and no
+# build scripts: on the device it fetches this repository's scripts and
+# patches and builds the game from the player's own disc.
 
 on:
   workflow_dispatch:
@@ -13,41 +13,73 @@ permissions:
 
 jobs:
   launcher:
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          # 22.04: glibc 2.35, which every SteamOS release that runs this has.
+          - runner: ubuntu-22.04
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
       - name: Install Rust
         run: |
           command -v cargo || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build and pack the launcher
         run: scripts/package-launcher.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.arch }}
+          path: out/
+          retention-days: 3
+
+  release:
+    needs: launcher
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: launcher-*
+          path: out
+          merge-multiple: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          archive=out/SaintsReborn-Launcher-linux-arm64.tar.gz
+          ls -l out
+          arm64=out/SaintsReborn-Launcher-linux-arm64.tar.gz
+          x86_64=out/SaintsReborn-Launcher-linux-x86_64.tar.gz
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' launcher/Cargo.toml | head -1)"
-          sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
+          sha256_arm64="$(sha256sum "$arm64" | cut -d' ' -f1)"
+          sha256_x86_64="$(sha256sum "$x86_64" | cut -d' ' -f1)"
           scripts/release-notes.sh "v$version" > notes.md
           cat >> notes.md <<NOTES
-          ## Getting Stilwater on the handheld
+          ## Getting Stilwater on your handheld
 
-          Unpack SaintsReborn-Launcher-linux-arm64.tar.gz in Desktop Mode and run SaintsReborn/saintsreborn-launcher. It finds your Saints Row (Xbox 360) disc image in Downloads, a ROM folder or the SD card by itself; press **Build** and the recompiled game is compiled on the device. Leave it on the charger with about 40 GB free. When it is done, Saints Reborn is waiting in your Steam library.
+          Pick the launcher for your device and unpack it in Desktop Mode:
+
+          - **Retroid Pocket 6 and other ARM64 handhelds (ArmadaOS):** SaintsReborn-Launcher-linux-arm64.tar.gz
+          - **ROG Ally, Steam Deck and other x86-64 handhelds or PCs (SteamOS):** SaintsReborn-Launcher-linux-x86_64.tar.gz
+
+          Run SaintsReborn/saintsreborn-launcher. It finds your Saints Row (Xbox 360) disc image in Downloads, a ROM folder or the SD card by itself; press **Build** and the recompiled game is compiled on the device, natively, no Proton. Leave it on the charger with about 40 GB free. When it is done, Saints Reborn is waiting in your Steam library (with Decky Loader installed it shows up at once, without a Steam restart).
 
           Built before? **Update** rebuilds only what changed and doesn't read the disc again.
 
-          The game holds its own 30 fps at 1280 x 720 with GPU Tweaks (OPTIONS > DISPLAY, on by default). If MangoHud or the Steam overlay flickers, **Turn it off** in the launcher disables GPU preemption. Online co-op and Lua code hooks are not in this build yet.
+          On the RP6 the game holds its own 30 fps at 1280 x 720 with GPU Tweaks (OPTIONS > DISPLAY, on by default there); if MangoHud or the Steam overlay flickers, **Turn it off** in the launcher disables GPU preemption. On x86-64 GPU Tweaks start off (they were tuned for the Adreno). Online co-op and Lua code hooks are not in this build yet.
 
-          Launcher SHA-256: \`$sha256\`. Bring your own disc: nothing from the game ships here.
+          Launcher SHA-256: ARM64 \`$sha256_arm64\`, x86-64 \`$sha256_x86_64\`. Bring your own disc: nothing from the game ships here.
           NOTES
           if gh release view "v$version" > /dev/null 2>&1; then
-            gh release upload "v$version" "$archive" --clobber
+            gh release upload "v$version" "$arm64" "$x86_64" --clobber
             gh release edit "v$version" --notes-file notes.md
           else
-            gh release create "v$version" "$archive" --title "Saints Reborn launcher $version for ARM64 Linux" \
+            gh release create "v$version" "$arm64" "$x86_64" --title "Saints Reborn launcher $version for Linux (ARM64 and x86-64)" \
               --notes-file notes.md --target "$GITHUB_SHA"
           fi
