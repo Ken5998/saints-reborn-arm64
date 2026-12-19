@@ -2,17 +2,21 @@
 
 Work towards running [Saints Reborn](https://github.com/whompay/SaintsReborn)
 (Saints Row for Xbox 360, recompiled with the
-[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)) natively on ARM64
-Linux handhelds such as the Retroid Pocket 6 with ArmadaOS, the way
+[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)) natively on Linux
+handhelds: ARM64 ones such as the Retroid Pocket 6 with ArmadaOS, the way
 [pinyon-shift-arm64](https://github.com/Ken5998/pinyon-shift-arm64) does for
-Pinyon Shift.
+Pinyon Shift, and x86-64 ones such as the ROG Ally or the Steam Deck with
+SteamOS, without Proton.
 
-**Status:** Saints Reborn builds for linux-arm64: the ReXGlue SDK with Saints
-Reborn's patch and the Vulkan backend, and the game itself. CI checks both
-natively on ARM64 and cross-compiled on x86-64. Built from a disc on the
+**Status:** Saints Reborn builds for linux-arm64 and linux-x86_64: the ReXGlue
+SDK with Saints Reborn's patch and the Vulkan backend, and the game itself.
+CI checks linux-arm64 natively on ARM64 and cross-compiled on x86-64, and
+linux-x86_64 with the same toolchain SteamOS gets. Built from a disc on the
 Retroid Pocket 6, it plays at 30 fps, the game's own cap (see
 [Performance](#performance)), and the build adds it to Steam with its
 artwork. A [launcher](#with-the-launcher) builds and updates it from a window.
+On x86-64 (SteamOS on the [ROG Ally or the Steam Deck](#on-the-rog-ally-or-the-steam-deck))
+the same build is new and not yet tried with a disc.
 Next come the Vulkan versions of the fixes Saints Reborn made only for D3D12
 ([docs/FEASIBILITY.md](docs/FEASIBILITY.md)).
 
@@ -20,14 +24,15 @@ This repository is an overlay: patches, scripts and CI only. It never
 contains the game, files extracted from your disc, or the code and binaries
 generated from them, and none may be published here.
 
-## Not in the ARM64 build
+## Not in the Linux builds
 
 - **Online co-op and online play over Epic.** Saints Reborn ships them as a
   Windows-only online pack; this port leaves them out.
 - **Zombies and the native mods** (Whompay's Trainer, the native example):
   they are Windows DLLs.
 - **Code hooks in Lua mods** (`wml.hook`). They are MinHook detours, which
-  only exist for x86; on ARM64 the mod log says hooks are not supported yet.
+  only exist for Windows on x86; on Linux the mod log says hooks are not
+  supported yet.
   First Person (the V key), SixtyFPS and Living Stilwater need them. Lua
   mods that read and write game memory or patch game files work.
 - **World Studio**, the Windows editor.
@@ -39,27 +44,29 @@ generated from them, and none may be published here.
 | Path | What it does |
 | --- | --- |
 | `upstream.json` | The Saints Reborn commit and the SDK commit it pins, last verified here. |
-| `toolchain.json` | LLVM 20.1.8, CMake, Ninja and the ARM64 sysroot from pinyon-shift-arm64, with their checksums. |
-| `cmake/toolchains/linux-arm64.cmake` | Builds for aarch64 Linux against that sysroot, natively or from x86-64. |
-| `patches/sdk/` | What linux-arm64 needs on top of Saints Reborn's `patches/rexglue-sdk.patch`. |
-| `patches/game/` | Saints Reborn for linux-arm64: the build, the Windows-only parts, and a guest memory safety net for AArch64. |
+| `toolchain.json` | LLVM 20.1.8, CMake, Ninja, the ARM64 sysroot from pinyon-shift-arm64 and the Steam Runtime 3 (sniper) SDK sysroot for x86-64, with their checksums. |
+| `cmake/toolchains/linux-arm64.cmake` | Builds for aarch64 Linux against the ARM64 sysroot, natively or from x86-64. |
+| `cmake/toolchains/linux-x86_64.cmake` | Builds for x86-64 Linux against the sniper sysroot (glibc 2.31, GCC 14's libstdc++), as Pinyon Shift's own Linux build does: runs on SteamOS and any current distribution. |
+| `patches/sdk/` | What Linux needs on top of Saints Reborn's `patches/rexglue-sdk.patch`. |
+| `patches/game/` | Saints Reborn for Linux: the build, the Windows-only parts, and guest memory safety nets for AArch64 and x86-64. |
 | `launcher/` | The launcher window (Rust, egui): runs `scripts/build.sh` from a fresh copy of this repository, then plays the game or adds it to Steam. |
 | `scripts/build.sh ISO\|- [DIR]` | Everything below, from your disc to a game folder ready to play (`-` reuses the game files already extracted). |
-| `scripts/fetch-toolchain.sh DEST` | Downloads and checks the toolchain. |
+| `scripts/fetch-toolchain.sh DEST [TARGET]` | Downloads and checks the toolchain for `aarch64` or `x86_64` (default: this machine's). |
 | `scripts/prepare.sh WORKDIR [REF]` | Checks out Saints Reborn and its SDK commit and applies all the patches; files that come out the same keep their times (`scripts/keep-times.py`), so rebuilds stay small. |
-| `scripts/build-sdk.sh SDK TOOLCHAIN` | Builds and installs the SDK for linux-arm64 with Vulkan. |
+| `scripts/build-sdk.sh SDK TOOLCHAIN` | Builds and installs the SDK with Vulkan for the toolchain's target. |
 | `scripts/build-game.sh SR SDK TOOLCHAIN GENERATED` | Builds the game from the recompiled code. |
 | `scripts/add-to-steam.sh [DIR]` | Adds the built game to Steam with its artwork (`tools/steam_art.cpp` draws it, `scripts/add-to-steam.py` writes the entry). |
 | `scripts/placeholder-codegen.py SR SDK OUT` | Stand-in recompiled code, so CI can build the game without it (the result does not run). |
-| `scripts/test-safety-net.sh SR SDK TOOLCHAIN` | Checks the safety net with fake guest memory, natively or under qemu. |
+| `scripts/test-safety-net.sh SR SDK TOOLCHAIN` | Checks the safety net of the toolchain's target with fake guest memory, natively or under qemu. |
 | `scripts/package-launcher.sh [OUT]` | Builds the launcher and packs it for a release. |
-| `.github/workflows/ci.yml` | All of it without game files, natively on an ARM64 runner in Fedora 44 (the base of ArmadaOS) and cross-compiled on x86-64; the launcher on ARM64, with its window opened on a virtual screen. |
-| `.github/workflows/release.yml` | Publishes the launcher for ARM64 Linux as a release. |
+| `.github/workflows/ci.yml` | All of it without game files: linux-arm64 natively on an ARM64 runner in Fedora 44 (the base of ArmadaOS) and cross-compiled on x86-64, linux-x86_64 with the pinned toolchain; the launcher for both, with its window opened on a virtual screen. |
+| `.github/workflows/release.yml` | Publishes the launcher for ARM64 and x86-64 Linux as a release. |
 
 ## Building the game
 
 You need your own Saints Row disc image (Xbox 360), and the handheld needs
-`git`, `python3`, `curl`, `tar` and `xz`, as ArmadaOS has. The build takes
+`git`, `python3`, `curl`, `tar` and `xz`, as ArmadaOS and SteamOS have. The
+build takes
 about 40 GB of space and can take an hour or more, so keep the handheld on
 its charger.
 
@@ -104,9 +111,11 @@ the new patches change is recompiled, which takes minutes rather than hours.
 
 At the end it adds **Saints Reborn** to the Steam library as a non-Steam game
 (native, no Proton) with its artwork, drawn from Saints Reborn's own logo and
-icon. Steam is closed for a moment and started again, since it would
-otherwise overwrite the new entry; when the entry is already there it is left
-alone, launch options included. For a game built before this existed:
+icon. With [Decky Loader](https://decky.xyz) installed the entry goes in
+through Steam itself and shows up at once; without it Steam is closed for a
+moment and started again, since it would otherwise overwrite the new entry.
+When the entry is already there it is updated in place, launch options and
+artwork you set included. For a game built before this existed:
 
 ```bash
 git -C saints-reborn-arm64 pull
@@ -117,8 +126,33 @@ Start the game from Steam: on ArmadaOS the handheld's controls reach a game
 only when Steam launches it. For the GPU driver, Armada Control > Compatibility > Advanced > Drivers >
 Turnip **Devel** is the one that gave Pinyon Shift its best performance.
 
-On x86-64 Linux, `build.sh` works the same with `qemu-user` installed (CMake,
-Ninja and `wayland-scanner` too); copy the `dist` folder to the handheld.
+To build the ARM64 game on an x86-64 PC instead, run `build.sh` with
+`SR_TARGET=aarch64` and `qemu-user` installed (CMake, Ninja and
+`wayland-scanner` too), then copy the `dist` folder to the handheld.
+
+### On the ROG Ally or the Steam Deck
+
+On SteamOS (or any x86-64 Linux) the same launcher and scripts build the
+x86-64 game natively, no Proton: download
+`SaintsReborn-Launcher-linux-x86_64.tar.gz` from
+[Releases](https://github.com/Ken5998/saints-reborn-arm64/releases/latest)
+in Desktop Mode, or from a terminal (also over SSH, even with the handheld in
+Game Mode):
+
+```bash
+git clone https://github.com/Ken5998/saints-reborn-arm64
+saints-reborn-arm64/scripts/build.sh ~/Downloads/"Saints Row.iso"
+```
+
+SteamOS has no compilers, so the build downloads its own: LLVM, the
+[Steam Runtime](https://gitlab.steamos.cloud/steamrt/steam-runtime-tools)'s
+sniper SDK as the system to build against (the game then needs only glibc
+2.31 and runs on any SteamOS), CMake and Ninja. Nothing is installed on the
+system. The game is built for the CPU it runs on (x86-64-v3, with AVX2, on
+the Ally's Z1 and the Deck's APU) and ends up in
+`~/.local/share/SaintsReborn/SaintsReborn/dist`, the launcher's folder there.
+**OPTIONS > DISPLAY > GPU Tweaks** starts **Off** on x86-64: those three
+changes were measured only on the RP6's Adreno.
 
 ## Performance
 
@@ -167,7 +201,8 @@ than 1280 x 720 and starts with FSR 1, for when the GPU holds the frame rate.
 If its menus or HUD look wrong, go back to 1280 x 720.
 
 To measure, create an empty file named `perf_log` in the game folder
-(`~/.local/share/SaintsReborn-arm64/SaintsReborn/dist`), play for a couple of
+(`~/.local/share/SaintsReborn-arm64/SaintsReborn/dist`, or
+`~/.local/share/SaintsReborn/SaintsReborn/dist` on x86-64), play for a couple of
 minutes and look at `saintsrow_sdk.log` there: every 2 seconds a `PERF` line
 gives the frame rate and frame times, the CPU use of the busiest threads and
 the GPU clock against its highest, which tells whether the CPU or the GPU
