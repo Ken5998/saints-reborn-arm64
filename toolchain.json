@@ -15,6 +15,10 @@
     "aarch64": {
       "url": "https://github.com/Kitware/CMake/releases/download/v3.31.10/cmake-3.31.10-linux-aarch64.tar.gz",
       "sha256": "A343C6294F770742904E6A6792E0956B5FF8212ABFB63CAC99237DE2E210FA0F"
+    },
+    "x86_64": {
+      "url": "https://github.com/Kitware/CMake/releases/download/v3.31.10/cmake-3.31.10-linux-x86_64.tar.gz",
+      "sha256": "3CB3DD247B6A1DE2D0F4B20C6FD4326C9024E894CEBC9DC8699758887E566CA7"
     }
   },
   "ninja": {
@@ -22,11 +26,21 @@
     "aarch64": {
       "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
       "sha256": "FD2CACC8050A7F12A16A2E48F9E06FCA5C14FC4C2BEE2BABB67B58BE17A607FC"
+    },
+    "x86_64": {
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+      "sha256": "5749CBC4E668273514150A80E387A957F933C6ED3F5F11E03FB30955E2BBEAD6"
     }
   },
   "sysroot": {
     "version": "2026.10.13.1",
     "url": "https://github.com/Ken5998/pinyon-shift-arm64/releases/download/sysroot-2026.10.13.1/pinyon-arm64-sysroot-2026.10.13.1.tar.xz",
     "sha256": "087B214D9748D98A67920AA39AE80ADA0222C782C09F47B367BD8A69FA6A2132"
+  },
+  "sysroot_x86_64": {
+    "label": "the Steam Runtime 3 (sniper) SDK",
+    "version": "3.0.20260805.254768",
+    "url": "https://repo.steampowered.com/steamrt3/images/3.0.20260805.254768/com.valvesoftware.SteamRuntime.Sdk-amd64%2Ci386-sniper-sysroot.tar.gz",
+    "sha256": "32903ECFE7C06CE8CBA26722ADB876A665B6292606A0666F43D0BFD9BEB2C10A"
   }
 }

@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Kenan=20Kasumovi=C4=87?=
+ <46025606+Ken5998@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 21:40:00 +0000
+Subject: [PATCH] fix(posix): give the scheduler tuner its host functions
+
+Saints Reborn's patch adds a scheduler tuner (system/xthread.cpp, opt-in
+through files next to the game) whose host side, YieldSleep0,
+ApplyThreadPriorities, DisableProcessPriorityBoost and
+ProcessLogicalProcessorCount, exists only in threading_win.cpp. On Linux
+librexruntime.so was linked with them undefined: on AArch64 lazy binding
+hid it until a tuner file turned one on, on x86-64 the library did not
+load at all.
+
+threading_posix.cpp now has them: Delay(0) yields to any thread, the
+processor count is the process's own (its affinity mask), and the thread
+priority rules and the priority boost have no counterpart (raising a
+thread's priority needs privileges a game does not have).
+---
+ src/core/threading_posix.cpp | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index 9ac8d15f..02c2605d 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -1544,3 +1544,33 @@ static void signal_handler(int signal, siginfo_t* /*info*/, void* /*context*/) {
+ }
+ 
+ }  // namespace rex::thread
++
++// Saints Reborn's scheduler tuner (system/xthread.cpp, opt-in through files
++// next to the game) on Windows: thread priority rules, priority boost and
++// Sleep(0). Here Delay(0) yields to any thread, the processor count is the
++// process's own, and the priority rules and boosts have no counterpart
++// (raising a thread's priority needs privileges a game does not have).
++namespace rex::thread::sched5 {
++
++void ApplyThreadPriorities(const std::vector<std::pair<std::string, int>>& /*rules*/,
++                           std::vector<std::string>* /*applied*/) {}
++
++void DisableProcessPriorityBoost() {}
++
++void YieldSleep0() {
++  sched_yield();
++}
++
++uint32_t ProcessLogicalProcessorCount() {
++#if REX_PLATFORM_LINUX
++  cpu_set_t set;
++  CPU_ZERO(&set);
++  if (sched_getaffinity(0, sizeof(set), &set) == 0) {
++    return uint32_t(CPU_COUNT(&set));
++  }
++#endif
++  const long online = sysconf(_SC_NPROCESSORS_ONLN);
++  return online > 0 ? uint32_t(online) : 0;
++}
++
++}  // namespace rex::thread::sched5

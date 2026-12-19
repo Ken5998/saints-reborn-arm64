@@ -1,18 +1,20 @@
-name: ARM64 build
+name: Build
 
 # Builds the ReXGlue SDK the way Saints Reborn uses it (its pinned commit and
-# patches/rexglue-sdk.patch, plus patches/sdk/) for linux-arm64 with the
-# Vulkan backend, then Saints Reborn itself (patches/game/) against it, two
-# ways: natively on GitHub's ARM64 runner in a bare Fedora 44 (the release
-# ArmadaOS is built on) with only the pinned toolchain, as a handheld would,
-# and cross-compiled on x86-64 Ubuntu as a PC or WSL would. Then it checks the
-# guest memory safety net, natively and under qemu.
+# patches/rexglue-sdk.patch, plus patches/sdk/) for Linux with the Vulkan
+# backend, then Saints Reborn itself (patches/game/) against it: for
+# linux-arm64 natively on GitHub's ARM64 runner in a bare Fedora 44 (the
+# release ArmadaOS is built on) with only the pinned toolchain, as a handheld
+# would, and cross-compiled on x86-64 Ubuntu as a PC or WSL would; and for
+# linux-x86_64 with the pinned LLVM and Steam Runtime sysroot, as SteamOS on
+# the ROG Ally or the Steam Deck would. Then it checks the guest memory safety
+# nets (AArch64 natively and under qemu, x86-64).
 #
 # No game files are involved: the game is built with placeholder recompiled
 # code (scripts/placeholder-codegen.py), which checks that everything
 # compiles and links but does not make a game that runs. The launcher
-# (launcher/) is built on the ARM64 runner too, and its window opened on a
-# virtual screen.
+# (launcher/) is built for both too, and its window opened on a virtual
+# screen.
 
 on:
   # Every branch: work reaches main without pull requests, once this is green.
@@ -60,6 +62,8 @@ jobs:
           scripts/test-safety-net.sh "$RUNNER_TEMP/work/SaintsReborn" "$RUNNER_TEMP/work/rexglue-sdk/out/install/linux-arm64" \
             "$RUNNER_TEMP/toolchain"
       - name: Check Add to Steam with a made-up Steam folder
+        env:
+          ADD_TO_STEAM_CEF: http://127.0.0.1:9
         run: |
           python3 tests/add_to_steam_test.py
           ln -sfn "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/work/toolchain"
@@ -81,7 +85,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q cmake ninja-build pkgconf libwayland-bin qemu-user-static file
       - uses: actions/checkout@v5
       - name: Fetch the pinned toolchain
-        run: scripts/fetch-toolchain.sh "$RUNNER_TEMP/toolchain"
+        run: scripts/fetch-toolchain.sh "$RUNNER_TEMP/toolchain" aarch64
       - name: Check out Saints Reborn and the patched SDK
         env:
           REF: ${{ inputs.ref }}
@@ -98,6 +102,8 @@ jobs:
           scripts/test-safety-net.sh "$RUNNER_TEMP/work/SaintsReborn" "$RUNNER_TEMP/work/rexglue-sdk/out/install/linux-arm64" \
             "$RUNNER_TEMP/toolchain"
       - name: Check Add to Steam with a made-up Steam folder
+        env:
+          ADD_TO_STEAM_CEF: http://127.0.0.1:9
         run: |
           python3 tests/add_to_steam_test.py
           ln -sfn "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/work/toolchain"
@@ -107,8 +113,61 @@ jobs:
           ls -l "$RUNNER_TEMP/home/.local/share/Steam/userdata/1/config/grid"
           test "$(ls "$RUNNER_TEMP/home/.local/share/Steam/userdata/1/config/grid" | wc -l)" = 5
 
+  x86_64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      # The pinned toolchain brings everything (LLVM, the sysroot, CMake and
+      # Ninja), as on SteamOS, which has no compilers or development files.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned toolchain
+        run: scripts/fetch-toolchain.sh "$RUNNER_TEMP/toolchain" x86_64
+      - name: Check out Saints Reborn and the patched SDK
+        env:
+          REF: ${{ inputs.ref }}
+        run: scripts/prepare.sh "$RUNNER_TEMP/work" ${REF:+"$REF"}
+      - name: Build the SDK
+        run: scripts/build-sdk.sh "$RUNNER_TEMP/work/rexglue-sdk" "$RUNNER_TEMP/toolchain"
+      - name: Build the game with placeholder recompiled code
+        run: |
+          scripts/placeholder-codegen.py "$RUNNER_TEMP/work/SaintsReborn" "$RUNNER_TEMP/work/rexglue-sdk" "$RUNNER_TEMP/generated"
+          scripts/build-game.sh "$RUNNER_TEMP/work/SaintsReborn" "$RUNNER_TEMP/work/rexglue-sdk/out/install/linux-x86_64" \
+            "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/generated"
+      - name: Check that the game needs no newer glibc than the sysroot's (2.31)
+        run: |
+          newest="$("$RUNNER_TEMP/toolchain/llvm/bin/llvm-objdump" -T "$RUNNER_TEMP/work/SaintsReborn/build/linux-x86_64/saintsrow" \
+            "$RUNNER_TEMP/work/rexglue-sdk/out/install/linux-x86_64/lib/"*.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -n1)"
+          echo "Newest glibc symbol: $newest"
+          [ "$(printf '%s\n' "$newest" GLIBC_2.31 | sort -V | tail -n1)" = GLIBC_2.31 ]
+      - name: Check the guest memory safety net
+        run: |
+          scripts/test-safety-net.sh "$RUNNER_TEMP/work/SaintsReborn" "$RUNNER_TEMP/work/rexglue-sdk/out/install/linux-x86_64" \
+            "$RUNNER_TEMP/toolchain"
+      - name: Check Add to Steam with a made-up Steam folder
+        env:
+          ADD_TO_STEAM_CEF: http://127.0.0.1:9
+        run: |
+          ln -sfn "$RUNNER_TEMP/toolchain" "$RUNNER_TEMP/work/toolchain"
+          mkdir -p "$RUNNER_TEMP/work/SaintsReborn/dist" "$RUNNER_TEMP/home/.local/share/Steam/userdata/1/config"
+          touch "$RUNNER_TEMP/work/SaintsReborn/dist/saintsrow"
+          HOME="$RUNNER_TEMP/home" scripts/add-to-steam.sh "$RUNNER_TEMP/work"
+          ls -l "$RUNNER_TEMP/home/.local/share/Steam/userdata/1/config/grid"
+          test "$(ls "$RUNNER_TEMP/home/.local/share/Steam/userdata/1/config/grid" | wc -l)" = 5
+
   launcher:
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          # 22.04: glibc 2.35, which every SteamOS release that runs this has.
+          - runner: ubuntu-22.04
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -122,7 +181,7 @@ jobs:
         run: |
           cargo test --release --locked --manifest-path launcher/Cargo.toml
           scripts/package-launcher.sh out
-          tar -tzvf out/SaintsReborn-Launcher-linux-arm64.tar.gz
+          tar -tzvf out/SaintsReborn-Launcher-linux-${{ matrix.arch }}.tar.gz
       - name: Open the launcher window
         run: |
           # Still open after 10 seconds (timeout ends it with 124): it started.
